@@ -1,4 +1,8 @@
-use std::{fmt::Write, format};
+use std::{
+    fmt::Write,
+    format,
+    io::{self, Write as IoWrite},
+};
 
 use crate::{
     cmd::MotionMode,
@@ -91,7 +95,14 @@ pub fn on_error(status: &mut Status, msg: &str) {
 
 pub fn on_nav_error(status: &mut Status, nav_error: NavError) {
     match nav_error {
-        NavError::CharNotFound { c } => on_error(status, &format!("Char not found: {c}")),
+        NavError::Interactive => {}
+        NavError::ViewportArg => bell(),
+        NavError::CharNotFound { c } => bell(),
         NavError::PatNotFound { pat } => on_error(status, &pat),
     }
+}
+
+fn bell() {
+    print!("\x07");
+    io::stdout().flush().unwrap();
 }

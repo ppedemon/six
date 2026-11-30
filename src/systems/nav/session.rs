@@ -27,6 +27,12 @@ impl NavArgs {
 
 #[derive(Debug, Error)]
 pub enum NavError {
+    #[error("Interactive motion")]
+    Interactive,
+
+    #[error("Can't use viewport motions as arguments")]
+    ViewportArg,
+
     #[error("Char not found: {c}")]
     CharNotFound { c: char },
 

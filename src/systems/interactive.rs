@@ -1,4 +1,3 @@
-use anyhow::Result;
 use std::sync::LazyLock;
 
 use crate::{
@@ -11,12 +10,16 @@ use crate::{
     components::{Coords, EditorCtx, YankData},
     systems::{
         commons::curr_line,
+        event,
         immediate::delete::delete,
-        input::dispatch_txn,
+        input::safe_dispatch_txn,
         insert::{DamageEvent, apply_insert_log, broadcast_damage},
         interactive::ExecMode::{Batch, Interactive},
         mode::enter_insert,
-        nav::utils::{apply_insert_point, ensure_cursor_inside_line},
+        nav::{
+            NavError,
+            utils::{apply_insert_point, ensure_cursor_inside_line},
+        },
     },
 };
 
@@ -78,7 +81,8 @@ pub fn handle_interactive(ctx: &mut EditorCtx, args: InteractiveArgs) {
         buf_view.cursor
     };
 
-    if let Err(err) = prelude(ctx, args) {
+    if let Err(nav_error) = prelude(ctx, args) {
+        event::on_nav_error(&mut ctx.status, nav_error);
         return;
     }
 
@@ -96,11 +100,11 @@ pub fn handle_interactive(ctx: &mut EditorCtx, args: InteractiveArgs) {
 }
 
 // Apply the structural part of the interactive operation before inserting.
-fn prelude(ctx: &mut EditorCtx, args: InteractiveArgs) -> Result<()> {
+fn prelude(ctx: &mut EditorCtx, args: InteractiveArgs) -> Result<(), NavError> {
     match args.op {
         InteractiveOp::EnterInsert(insert_point) => {}
-        InteractiveOp::OpenAbove => dispatch_txn(ctx, &OPEN_ABOVE),
-        InteractiveOp::OpenBelow => dispatch_txn(ctx, &OPEN_BELOW),
+        InteractiveOp::OpenAbove => safe_dispatch_txn(ctx, &OPEN_ABOVE),
+        InteractiveOp::OpenBelow => safe_dispatch_txn(ctx, &OPEN_BELOW),
         InteractiveOp::Change => change_prelude(ctx, args)?,
         InteractiveOp::ChangeEol => {
             let mut fake_args = args;
@@ -115,7 +119,7 @@ fn prelude(ctx: &mut EditorCtx, args: InteractiveArgs) -> Result<()> {
 
 // Delete the selected change range and adjust linewise changes so insertion
 // starts on a newly opened line in the appropriate place.
-fn change_prelude(ctx: &mut EditorCtx, args: InteractiveArgs) -> Result<()> {
+fn change_prelude(ctx: &mut EditorCtx, args: InteractiveArgs) -> Result<(), NavError> {
     let (buf_id, row, num_rows) = {
         let (session, buf_view, buffer) = active_session_and_buffer!(ctx);
         (
@@ -134,9 +138,9 @@ fn change_prelude(ctx: &mut EditorCtx, args: InteractiveArgs) -> Result<()> {
                 let num_lines = yank_data.num_lines();
                 if num_lines < num_rows {
                     if row + num_lines >= num_rows {
-                        dispatch_txn(ctx, &OPEN_BELOW)
+                        safe_dispatch_txn(ctx, &OPEN_BELOW)
                     } else {
-                        dispatch_txn(ctx, &OPEN_ABOVE)
+                        safe_dispatch_txn(ctx, &OPEN_ABOVE)
                     }
                 }
             }
@@ -222,7 +226,7 @@ fn apply_change_insert(ctx: &mut EditorCtx, from_batch: bool) {
             }
 
             for _ in 0..rows.saturating_sub(1) {
-                dispatch_txn(
+                safe_dispatch_txn(
                     ctx,
                     &[
                         Cmd::new(Operator::Move(Motion::Down)).into(),
@@ -233,7 +237,7 @@ fn apply_change_insert(ctx: &mut EditorCtx, from_batch: bool) {
                 apply_insert_log(ctx, &ops, 1);
             }
 
-            dispatch_txn(
+            safe_dispatch_txn(
                 ctx,
                 &[
                     Cmd::new(Operator::Move(Motion::GotoLine(cursor.row + 1))).into(),

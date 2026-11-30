@@ -3,12 +3,13 @@ use crate::{
     cmd::{Arg, Cmd, ImmediateOp, Motion, Operator},
     components::{EditorCtx, Register},
     systems::{
+        event,
         immediate::{
             delete::delete,
             replace::replace,
             undo::{undo, undo_line},
         },
-        input::dispatch_cmd,
+        input::safe_dispatch_cmd,
         insert::{Damage, DamageEvent, broadcast_damage},
         interactive::{InteractiveArgs, handle_interactive},
         nav::utils::ensure_cursor_inside_line,
@@ -81,13 +82,13 @@ pub fn handle_immediate(ctx: &mut EditorCtx, args: ImmediateArgs) {
         }
         ImmediateOp::Paste => paste(ctx, args.cmd, PasteMode::After),
         ImmediateOp::PasteBefore => paste(ctx, args.cmd, PasteMode::Before),
-        ImmediateOp::Delete => delete(ctx, args.cmd).unwrap_or(Damage::Intact),
+        ImmediateOp::Delete => safe_delete(ctx, args.cmd),
         ImmediateOp::DeleteEol => {
             let mut fake_args = args;
             fake_args.cmd = fake_args
                 .cmd
                 .arg(Arg::motion(None, None, Motion::EndOfLine));
-            delete(ctx, fake_args.cmd).unwrap_or(Damage::Intact)
+            safe_delete(ctx, fake_args.cmd)
         }
         ImmediateOp::RepeatLast => {
             if let Some(cmd) = ctx.repbuf.last_cmd() {
@@ -114,6 +115,13 @@ pub fn handle_immediate(ctx: &mut EditorCtx, args: ImmediateArgs) {
     broadcast_damage(ctx, damage_evt);
 }
 
+fn safe_delete(ctx: &mut EditorCtx, cmd: Cmd) -> Damage {
+    delete(ctx, cmd).unwrap_or_else(|nav_error| {
+        event::on_nav_error(&mut ctx.status, nav_error);
+        Damage::Intact
+    })
+}
+
 fn repeat_last(ctx: &mut EditorCtx, cmd: Cmd, reps: Option<usize>) {
     let new_cmd = cmd.reps(reps);
     match cmd.op {
@@ -121,7 +129,7 @@ fn repeat_last(ctx: &mut EditorCtx, cmd: Cmd, reps: Option<usize>) {
             let args = InteractiveArgs::batch(op, new_cmd);
             handle_interactive(ctx, args);
         }
-        _ => dispatch_cmd(ctx, new_cmd),
+        _ => safe_dispatch_cmd(ctx, new_cmd),
     }
 }
 

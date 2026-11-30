@@ -1,5 +1,3 @@
-use anyhow::Result;
-
 use crate::{
     active_session_and_buffer,
     cmd::{Cmd, MotionMode},
@@ -11,11 +9,11 @@ use crate::{
         },
         event,
         insert::Damage,
-        nav::{self, NormalNav, interpret, utils::ensure_cursor_inside_line},
+        nav::{self, NavError, NormalNav, interpret, utils::ensure_cursor_inside_line},
     },
 };
 
-pub fn delete(ctx: &mut EditorCtx, cmd: Cmd) -> Result<Damage> {
+pub fn delete(ctx: &mut EditorCtx, cmd: Cmd) -> Result<Damage, NavError> {
     let (yank_data, reg_data) = interpret(ctx, cmd)?;
 
     let damage = match yank_data.mode {
