@@ -38,6 +38,7 @@ impl Status {
     }
 
     pub fn clear_msg(&mut self) {
+        self.level = Level::Info;
         self.text_style = TextStyle::None;
         self.msg.clear();
     }
