@@ -6,8 +6,8 @@ use crate::{
     digraphs,
     systems::input::{
         evt::{self, Pretty},
-        handler::dispatch_cmd,
         parsers::*,
+        safe_dispatch_cmd,
         trie::FindResult,
     },
 };
@@ -73,7 +73,7 @@ impl NormalInputHandler {
 
     fn done(&mut self, ctx: &mut EditorCtx, cmd: Cmd) {
         self.reset(ctx);
-        dispatch_cmd(ctx, cmd)
+        safe_dispatch_cmd(ctx, cmd)
     }
 
     pub fn handle_event(&mut self, ctx: &mut EditorCtx, evt: Event) {

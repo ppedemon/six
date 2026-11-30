@@ -1,10 +1,11 @@
 use crate::{
     active_session_and_buffer,
     cmd::{Cmd, Motion, MotionMeta, Operator},
-    components::{Direction, EditorCtx, ExState, Level, Offset},
+    components::{Direction, EditorCtx, ExState, Offset},
     ex::{ExCmd, ExError, ExRange, ExRangeSolverArgs, parse_cmd_line, parse_search, solve_exrange},
     systems::{
-        ex::builtin::exec_builtin, input::dispatch_cmd, insert::clear_ex, mode::enter_normal,
+        event, ex::builtin::exec_builtin, input::safe_dispatch_cmd, insert::clear_ex,
+        mode::enter_normal,
     },
 };
 
@@ -27,7 +28,7 @@ pub fn handle_ex_state(ctx: &mut EditorCtx) {
                     _ => Ok(()),
                 };
                 result.unwrap_or_else(|err| {
-                    ctx.status.set_msg(Level::Error, &err.to_string());
+                    event::on_error(&mut ctx.status, &err.to_string());
                 });
             }
         }
@@ -72,7 +73,7 @@ fn exec_search(ctx: &mut EditorCtx, cmd_line: &str, direction: Direction) -> Res
 
     let cmd = ctx.last_search.take_cmd();
     let patched_cmd = cmd.patch_motion(new_motion);
-    dispatch_cmd(ctx, patched_cmd);
+    safe_dispatch_cmd(ctx, patched_cmd);
 
     Ok(())
 }
@@ -101,7 +102,7 @@ fn exec_range(ctx: &mut EditorCtx, ex_range: ExRange) -> Result<(), ExError> {
     let args = ExRangeSolverArgs::new(buffer.rope(), buffer.marks());
     let range = solve_exrange(&ex_range, args, buf_view.cursor.row)?;
 
-    dispatch_cmd(ctx, Cmd::new(Operator::Move(Motion::GotoLine(range.end))));
+    safe_dispatch_cmd(ctx, Cmd::new(Operator::Move(Motion::GotoLine(range.end))));
     Ok(())
 }
 

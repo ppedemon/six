@@ -37,7 +37,8 @@ pub fn render(ctx: &mut EditorCtx, area: Rect, frame_buf: &mut Buffer) {
         )
     } else {
         if ctx.status.msg.is_empty() {
-            ctx.status.msg = ctx.ex_session.rope().to_string();
+            ctx.status
+                .set_msg(Level::Info, &ctx.ex_session.rope().to_string());
         }
 
         let chunks = Layout::default()

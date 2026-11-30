@@ -1,11 +1,15 @@
-use std::{fmt::Write, format};
+use std::{
+    fmt::Write,
+    format,
+    io::{self, Write as IoWrite},
+};
 
 use crate::{
     cmd::MotionMode,
     components::{BufferName, Level, Status, YankData},
     misc::time,
     rope::RopeInfo,
-    systems::immediate,
+    systems::{immediate, nav::NavError},
 };
 
 pub fn on_buffer_loaded(status: &mut Status, name: &BufferName, rope_info: &RopeInfo) {
@@ -83,4 +87,22 @@ pub fn on_undo(
     write!(status.msg, "{count} {change}; before #{change_id}  ")
         .expect("writing to a String cannot fail");
     time::ppr_timestamp_ms(&mut status.msg, timestamp_ms).expect("writing to a String cannot fail");
+}
+
+pub fn on_error(status: &mut Status, msg: &str) {
+    status.set_msg(Level::Error, msg);
+}
+
+pub fn on_nav_error(status: &mut Status, nav_error: NavError) {
+    match nav_error {
+        NavError::Interactive => {}
+        NavError::ViewportArg => bell(),
+        NavError::CharNotFound { c } => bell(),
+        NavError::PatNotFound { pat } => on_error(status, &pat),
+    }
+}
+
+fn bell() {
+    print!("\x07");
+    io::stdout().flush().unwrap();
 }

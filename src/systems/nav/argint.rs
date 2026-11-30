@@ -1,4 +1,3 @@
-use anyhow::{Result, bail};
 use std::{assert_ne, unimplemented};
 
 use ropey::Rope;
@@ -13,6 +12,7 @@ use crate::{
             next_col_or_display_width,
         },
         input::dispatch_cmd,
+        nav::NavError,
     },
 };
 
@@ -25,9 +25,16 @@ struct Extent {
     overshot: bool,
 }
 
-/// Interprets `cmd` as an argument-taking navigation command and applies its
-/// effect to the editor state in `ctx`, which contains the active session.
-pub fn interpret(ctx: &mut EditorCtx, cmd: Cmd) -> Result<(YankData, RegisterData)> {
+// Interpret the argument of a command, returning either a navigation error, or
+// optionally a (yank_data, register_data) pair. Yank data models the shape of
+// the selection triggered by a movement, whereas the registrer data is the
+// text corresponding to the selection contents. Specifically:
+//
+//   - If the movement is a vewport-affecting movement, return NavError::Viewport
+//   - On a failed search return a NavError::CharNotFound or NavError:PatNotFound
+//   - If the movement is interactive, return NavError::Interactive
+//   - Otherwise: interpret motion and return (yank_data, register_data)
+pub fn interpret(ctx: &mut EditorCtx, cmd: Cmd) -> Result<(YankData, RegisterData), NavError> {
     match cmd.arg {
         Arg::None => {
             // TODO None could be used for motions in visual mode. In this case,
@@ -40,7 +47,7 @@ pub fn interpret(ctx: &mut EditorCtx, cmd: Cmd) -> Result<(YankData, RegisterDat
 
             // Viewport motion change the viewport rather than moving the cursor
             if meta == MotionMeta::Viewport {
-                bail!("Invalid viewport motion: {motion:?}");
+                return Err(NavError::ViewportArg);
             }
 
             // Interactive motions require to execute the motion and then save the parent cmd.
@@ -48,13 +55,13 @@ pub fn interpret(ctx: &mut EditorCtx, cmd: Cmd) -> Result<(YankData, RegisterDat
             // storing yank shape and data, or command-specific fixes.
             if meta == MotionMeta::Interactive {
                 ctx.last_search.save_cmd_if_unset(cmd);
-                exec_motion(ctx, motion, 1);
-                bail!("Nothing to do for ineractive motion: {motion:?}");
+                exec_motion(ctx, motion, 1)?;
+                return Err(NavError::Interactive);
             }
 
             // Normal motions: intepret them
             let arg_reps = cmd.reps.unwrap_or(1).saturating_mul(reps.unwrap_or(1));
-            Ok(interpret_motion(ctx, cmd.op, motion, mode, arg_reps))
+            interpret_motion(ctx, cmd.op, motion, mode, arg_reps)
         }
         Arg::TextObject {
             reps,
@@ -81,11 +88,11 @@ fn interpret_motion(
     m: Motion,
     given_mode: Option<MotionMode>,
     arg_reps: usize,
-) -> (YankData, RegisterData) {
+) -> Result<(YankData, RegisterData), NavError> {
     let (m, mut extent) = {
         let (_, buf_view, buffer) = active_session_and_buffer!(mut ctx);
         let m = fix_c(&ctx.config, buf_view, buffer.rope(), op, m);
-        (m, exec_motion(ctx, m, arg_reps))
+        (m, exec_motion(ctx, m, arg_reps)?)
     };
 
     let (_, buf_view, buffer) = active_session_and_buffer!(mut ctx);
@@ -125,7 +132,7 @@ fn interpret_motion(
         MotionMode::Blockwise => yank_blockwise(ctx, yank_data),
     };
 
-    (yank_data, reg_data)
+    Ok((yank_data, reg_data))
 }
 
 // Adjusts the given motion for operator-specific change behavior.
@@ -158,25 +165,26 @@ fn fix_c(
     }
 }
 
-// Executes `m` `arg_reps` times and returns the cursor range it traversed.
-//
-// `ctx` is updated with the resulting cursor position. Viewport-only motions
-// do not select text and therefore return `None`.
-fn exec_motion(ctx: &mut EditorCtx, m: Motion, arg_reps: usize) -> Extent {
+// Executes `m` `arg_reps` times and returns the cursor range it traversed,
+// or a NavError is the movement fails. At this stage, the only motions that
+// can fail are char and pattern searches, in case the intended char or
+// pattern is not found.
+fn exec_motion(ctx: &mut EditorCtx, m: Motion, arg_reps: usize) -> Result<Extent, NavError> {
     let (_, buf_view) = active_session!(ctx);
     let start = buf_view.cursor;
 
     let cmd = Cmd::new(Operator::Move(m)).reps(Some(arg_reps));
-    dispatch_cmd(ctx, cmd);
+    // TODO Error propagation here
+    dispatch_cmd(ctx, cmd)?;
 
     let (_, buf_view) = active_session!(ctx);
     let end = buf_view.cursor;
 
-    Extent {
+    Ok(Extent {
         start,
         end,
         overshot: buf_view.overshot,
-    }
+    })
 }
 
 // Corrects a forward word-motion range that ends in leading whitespace.
@@ -255,7 +263,7 @@ fn motion_mode(m: Motion) -> MotionMode {
     }
 }
 
-// Applies exclusive/linewise and exclusive/inclusive excetion rules for
+// Applies exclusive/linewise and exclusive/inclusive exception rules for
 // ranges that end at the beginning of a later line.
 //
 // `ctx` provides the active buffer and display configuration, while

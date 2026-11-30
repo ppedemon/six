@@ -5,9 +5,12 @@ use crate::{
 };
 
 pub fn yank(ctx: &mut EditorCtx, cmd: Cmd) {
-    let Ok((yank_data, reg_data)) = interpret(ctx, cmd) else {
-        // TODO Maybe show an error here?
-        return;
+    let (yank_data, reg_data) = match interpret(ctx, cmd) {
+        Ok(result) => result,
+        Err(nav_error) => {
+            event::on_nav_error(&mut ctx.status, nav_error);
+            return;
+        }
     };
 
     event::on_yank(&mut ctx.status, yank_data);

@@ -5,11 +5,12 @@ use crate::{
     cmd::{Cmd, InsertOp, Operator, Txn, TxnItem},
     components::{EditorCtx, Focus, Mode},
     systems::{
+        event,
         immediate::{ImmediateArgs, handle_immediate},
         input::{insert::InsertInputHandler, normal::NormalInputHandler},
         insert::handle_edit,
         interactive::{InteractiveArgs, handle_interactive},
-        nav::{NavArgs, handle_nav},
+        nav::{NavArgs, NavError, handle_nav},
         sys::{SysArgs, handle_sys},
     },
 };
@@ -44,7 +45,7 @@ impl InputHandler {
     }
 }
 
-pub fn dispatch_cmd(ctx: &mut EditorCtx, cmd: Cmd) {
+pub fn dispatch_cmd(ctx: &mut EditorCtx, cmd: Cmd) -> Result<(), NavError> {
     let reps = cmd.reps;
     match cmd.op {
         Operator::Nop => {}
@@ -54,7 +55,7 @@ pub fn dispatch_cmd(ctx: &mut EditorCtx, cmd: Cmd) {
         }
         Operator::Move(motion) => {
             let args = NavArgs::new(motion, cmd);
-            handle_nav(ctx, args)
+            handle_nav(ctx, args)?
         }
         Operator::Interactive(op) => {
             let args = InteractiveArgs::new(op, cmd);
@@ -63,6 +64,31 @@ pub fn dispatch_cmd(ctx: &mut EditorCtx, cmd: Cmd) {
         Operator::Immediate(op) => {
             let args = ImmediateArgs::new(op, cmd);
             handle_immediate(ctx, args)
+        }
+    }
+    Ok(())
+}
+
+pub fn dispatch_txn(ctx: &mut EditorCtx, txn: Txn<'_>) -> Result<(), NavError> {
+    for item in txn {
+        match item {
+            TxnItem::Cmd(cmd) => dispatch_cmd(ctx, *cmd)?,
+            TxnItem::EditOp(edit_op) => handle_edit(ctx, *edit_op),
+        }
+    }
+    Ok(())
+}
+
+pub fn safe_dispatch_cmd(ctx: &mut EditorCtx, cmd: Cmd) {
+    dispatch_cmd(ctx, cmd)
+        .unwrap_or_else(|nav_error| event::on_nav_error(&mut ctx.status, nav_error))
+}
+
+pub fn safe_dispatch_txn(ctx: &mut EditorCtx, txn: Txn<'_>) {
+    for item in txn {
+        match item {
+            TxnItem::Cmd(cmd) => safe_dispatch_cmd(ctx, *cmd),
+            TxnItem::EditOp(edit_op) => handle_edit(ctx, *edit_op),
         }
     }
 }
@@ -74,15 +100,7 @@ pub fn dispatch_insert(ctx: &mut EditorCtx, op: InsertOp) {
         InsertOp::Move(motion) => {
             let nav_args = NavArgs::new(motion, Cmd::new(motion.into()));
             handle_nav(ctx, nav_args)
-        }
-    }
-}
-
-pub fn dispatch_txn(ctx: &mut EditorCtx, txn: Txn<'_>) {
-    for item in txn {
-        match item {
-            TxnItem::Cmd(cmd) => dispatch_cmd(ctx, *cmd),
-            TxnItem::EditOp(edit_op) => handle_edit(ctx, *edit_op),
+                .unwrap_or_else(|nav_error| event::on_nav_error(&mut ctx.status, nav_error))
         }
     }
 }

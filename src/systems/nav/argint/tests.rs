@@ -1,3 +1,4 @@
+use core::panic;
 use std::assert_eq;
 
 use ratatui::layout::Rect;
@@ -34,7 +35,8 @@ fn setup(text: &str, cursor: Coords) -> EditorCtx {
 fn interpret_motion_yanks_forward_charwise_range_and_resets_cursor_to_start() {
     let mut ctx = setup("abc", Coords::default());
 
-    let (yank_data, reg_data) = interpret_motion(&mut ctx, Operator::Nop, Motion::Right, None, 1);
+    let (yank_data, reg_data) = interpret_motion(&mut ctx, Operator::Nop, Motion::Right, None, 1)
+        .unwrap_or_else(|err| panic!("Failed motion: {err}"));
 
     assert_eq!(yank_data.mode, MotionMode::Charwise);
     assert_eq!(yank_data.start, Coords::new(0, 0));
@@ -49,7 +51,8 @@ fn interpret_motion_yanks_forward_charwise_range_and_resets_cursor_to_start() {
 fn interpret_motion_normalizes_a_reversed_extent() {
     let mut ctx = setup("abc", Coords::new(0, 2));
 
-    let (yank_data, reg_data) = interpret_motion(&mut ctx, Operator::Nop, Motion::Left, None, 1);
+    let (yank_data, reg_data) = interpret_motion(&mut ctx, Operator::Nop, Motion::Left, None, 1)
+        .unwrap_or_else(|err| panic!("Failed motion: {err}"));
 
     assert_eq!(yank_data.start, Coords::new(0, 1));
     assert_eq!(yank_data.end, Coords::new(0, 2));
@@ -70,7 +73,8 @@ fn interpret_motion_charwise_override_inverts_natural_inclusivity() {
         Motion::EndOfLine,
         Some(MotionMode::Charwise),
         1,
-    );
+    )
+    .unwrap_or_else(|err| panic!("Failed motion: {err}"));
 
     assert_eq!(yank_data.mode, MotionMode::Charwise);
     assert!(!yank_data.inclusive);
@@ -87,7 +91,8 @@ fn interpret_motion_linewise_override_is_inclusive() {
         Motion::Right,
         Some(MotionMode::Linewise),
         1,
-    );
+    )
+    .unwrap_or_else(|err| panic!("Failed motion: {err}"));
 
     assert_eq!(yank_data.mode, MotionMode::Linewise);
     assert!(yank_data.inclusive);
@@ -104,7 +109,8 @@ fn interpret_motion_blockwise_override_is_inclusive() {
         Motion::Right,
         Some(MotionMode::Blockwise),
         1,
-    );
+    )
+    .unwrap_or_else(|err| panic!("Failed motion: {err}"));
 
     assert_eq!(yank_data.mode, MotionMode::Blockwise);
     assert!(yank_data.inclusive);
@@ -115,7 +121,8 @@ fn interpret_motion_blockwise_override_is_inclusive() {
 fn interpret_motion_uses_natural_linewise_mode() {
     let mut ctx = setup("abc", Coords::default());
 
-    let (yank_data, reg_data) = interpret_motion(&mut ctx, Operator::Nop, Motion::Line, None, 1);
+    let (yank_data, reg_data) = interpret_motion(&mut ctx, Operator::Nop, Motion::Line, None, 1)
+        .unwrap_or_else(|err| panic!("Failed motion: {err}"));
 
     assert_eq!(yank_data.mode, MotionMode::Linewise);
     assert!(yank_data.inclusive);
@@ -127,7 +134,8 @@ fn interpret_motion_runs_word_fix_for_nonempty_text() {
     let mut ctx = setup("one two", Coords::default());
 
     let (yank_data, reg_data) =
-        interpret_motion(&mut ctx, Operator::Nop, Motion::NextBigWord, None, 1);
+        interpret_motion(&mut ctx, Operator::Nop, Motion::NextBigWord, None, 1)
+            .unwrap_or_else(|err| panic!("Failed motion: {err}"));
 
     assert_eq!(yank_data.mode, MotionMode::Charwise);
     assert_eq!(reg_data, RegisterData::char("one ".to_owned()));
@@ -138,7 +146,8 @@ fn interpret_motion_skips_word_fix_for_empty_text() {
     let mut ctx = setup("", Coords::default());
 
     let (yank_data, reg_data) =
-        interpret_motion(&mut ctx, Operator::Nop, Motion::NextBigWord, None, 1);
+        interpret_motion(&mut ctx, Operator::Nop, Motion::NextBigWord, None, 1)
+            .unwrap_or_else(|err| panic!("Failed motion: {err}"));
 
     assert_eq!(yank_data.mode, MotionMode::Charwise);
     assert!(reg_data.is_empty());
@@ -149,7 +158,8 @@ fn interpret_motion_uses_overshot_word_motion_as_inclusive() {
     let mut ctx = setup("word", Coords::default());
 
     let (yank_data, reg_data) =
-        interpret_motion(&mut ctx, Operator::Nop, Motion::NextBigWord, None, 1);
+        interpret_motion(&mut ctx, Operator::Nop, Motion::NextBigWord, None, 1)
+            .unwrap_or_else(|err| panic!("Failed motion: {err}"));
 
     assert!(yank_data.inclusive);
     assert_eq!(reg_data, RegisterData::char("word".to_owned()));
@@ -160,7 +170,8 @@ fn interpret_motion_uses_overshot_word_in_next_line() {
     let mut ctx = setup("word1 word2\nword3", Coords::default());
 
     let (yank_data, reg_data) =
-        interpret_motion(&mut ctx, Operator::Nop, Motion::NextSubWord, None, 2);
+        interpret_motion(&mut ctx, Operator::Nop, Motion::NextSubWord, None, 2)
+            .unwrap_or_else(|err| panic!("Failed motion: {err}"));
 
     assert!(yank_data.inclusive);
     assert_eq!(reg_data, RegisterData::char("word1 word2".to_owned()));
@@ -176,7 +187,8 @@ fn interpret_motion_calls_delete_specific_fixes_for_delete_operator() {
         Motion::Line,
         Some(MotionMode::Charwise),
         1,
-    );
+    )
+    .unwrap_or_else(|err| panic!("Failed motion: {err}"));
 
     assert_eq!(yank_data.mode, MotionMode::Charwise);
 }
@@ -191,7 +203,8 @@ fn interpret_motion_calls_charwise_linewise_fix() {
         Motion::EndSubWord,
         Some(MotionMode::Charwise),
         2,
-    );
+    )
+    .unwrap_or_else(|err| panic!("Failed motion: {err}"));
 
     assert_eq!(yank_data.mode, MotionMode::Linewise);
     assert_eq!(yank_data.inclusive, true);
@@ -208,7 +221,8 @@ fn interpret_motion_change_keeps_next_big_word_on_whitespace() {
         Motion::NextBigWord,
         None,
         1,
-    );
+    )
+    .unwrap_or_else(|err| panic!("Failed motion: {err}"));
 
     assert_eq!(yank_data.end, Coords::new(0, 2));
     assert!(!yank_data.inclusive);
@@ -224,7 +238,8 @@ fn interpret_motion_change_ends_big_word_from_a_non_whitespace_cursor() {
         Motion::NextBigWord,
         None,
         1,
-    );
+    )
+    .unwrap_or_else(|err| panic!("Failed motion: {err}"));
 
     assert_eq!(yank_data.end, Coords::new(0, 6));
     assert!(yank_data.inclusive);
@@ -241,7 +256,8 @@ fn interpret_motion_change_keeps_next_sub_word_on_whitespace() {
         Motion::NextSubWord,
         None,
         1,
-    );
+    )
+    .unwrap_or_else(|err| panic!("Failed motion: {err}"));
 
     assert_eq!(yank_data.end, Coords::new(0, 2));
     assert!(!yank_data.inclusive);
@@ -257,7 +273,8 @@ fn interpret_motion_change_ends_big_word_for_next_sub_word_from_word_text() {
         Motion::NextSubWord,
         None,
         1,
-    );
+    )
+    .unwrap_or_else(|err| panic!("Failed motion: {err}"));
 
     assert_eq!(yank_data.end, Coords::new(0, 9));
     assert!(yank_data.inclusive);
