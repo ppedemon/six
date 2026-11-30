@@ -168,7 +168,7 @@ fn insert_point(ctx: &mut EditorCtx, op: InteractiveOp, orig_cursor: Coords) -> 
                 InsertPoint::Curr
             } else {
                 let line = curr_line(&ctx.config, buffer.rope(), buf_view);
-                if cursor.col == line.display_width {
+                if cursor.col == line.next_col(cursor.col) {
                     InsertPoint::Last
                 } else {
                     InsertPoint::Curr
