@@ -25,15 +25,15 @@ struct Extent {
     overshot: bool,
 }
 
-/// Interpret the argument of a command, returning either a navigation error, or
-/// optionally a (yank_data, register_data) pair. Yank data models the shape of
-/// the selection triggered by a movement, whereas the registrer data is the
-/// text corresponding to the selection contents. Specifically:
-///
-///   - If the mmovement is a vewport-affecting movement, return NavError::Viewport
-///   - If the movement is a search that fails (either char or pat), return a NavError
-///   - If the movement is interactive, return NavError::Interactive
-///   - Otherwise: interpret motion it and return (yank_data, register_data)
+// Interpret the argument of a command, returning either a navigation error, or
+// optionally a (yank_data, register_data) pair. Yank data models the shape of
+// the selection triggered by a movement, whereas the registrer data is the
+// text corresponding to the selection contents. Specifically:
+//
+//   - If the movement is a vewport-affecting movement, return NavError::Viewport
+//   - On a failed search return a NavError::CharNotFound or NavError:PatNotFound
+//   - If the movement is interactive, return NavError::Interactive
+//   - Otherwise: interpret motion and return (yank_data, register_data)
 pub fn interpret(ctx: &mut EditorCtx, cmd: Cmd) -> Result<(YankData, RegisterData), NavError> {
     match cmd.arg {
         Arg::None => {
@@ -165,10 +165,10 @@ fn fix_c(
     }
 }
 
-// Executes `m` `arg_reps` times and returns the cursor range it traversed.
-//
-// `ctx` is updated with the resulting cursor position. Viewport-only motions
-// do not select text and therefore return `None`.
+// Executes `m` `arg_reps` times and returns the cursor range it traversed,
+// or a NavError is the movement fails. At this stage, the only motions that
+// can fail are char and pattern searches, in case the intended char or
+// pattern is not found.
 fn exec_motion(ctx: &mut EditorCtx, m: Motion, arg_reps: usize) -> Result<Extent, NavError> {
     let (_, buf_view) = active_session!(ctx);
     let start = buf_view.cursor;
@@ -263,7 +263,7 @@ fn motion_mode(m: Motion) -> MotionMode {
     }
 }
 
-// Applies exclusive/linewise and exclusive/inclusive excetion rules for
+// Applies exclusive/linewise and exclusive/inclusive exception rules for
 // ranges that end at the beginning of a later line.
 //
 // `ctx` provides the active buffer and display configuration, while
