@@ -8,9 +8,7 @@ use super::{
 use crate::{
     active_session_and_buffer,
     cmd::{Cmd, Motion},
-    components::{
-        Buffer, BufferView, Config, EditorCtx, ExMode, Focus, LastSearch, Mode, Viewport,
-    },
+    components::{Buffer, BufferView, Config, EditorCtx, ExMode, Focus, Mode, Viewport},
     systems::{commons::char_idx_to_coords, mode::enter_ex},
 };
 
@@ -89,8 +87,8 @@ fn session_nav<R: NavRules>(ctx: &mut EditorCtx, args: NavArgs) -> Result<(), Na
     let last_search = &mut ctx.last_search;
     let viewport = &mut session.viewport;
 
-    let reps = args.cmd.reps.unwrap_or(1);
     let rope = buffer.rope();
+    let reps = args.cmd.reps.unwrap_or(1);
 
     buf_view.overshot = false;
 
@@ -132,23 +130,23 @@ fn session_nav<R: NavRules>(ctx: &mut EditorCtx, args: NavArgs) -> Result<(), Na
             buf_view.overshot = overshot;
         }
         Motion::FindNextChar(c) => {
-            last_search.save_char_search(args.motion);
-            buffer::find_char_forward(config, rope, buf_view, c, reps)?
+            buffer.save_last_find(args.motion);
+            buffer::find_char_forward(config, buffer.rope(), buf_view, c, reps)?
         }
         Motion::FindPrevChar(c) => {
-            last_search.save_char_search(args.motion);
-            buffer::find_char_backward(config, rope, buf_view, c, reps)?
+            buffer.save_last_find(args.motion);
+            buffer::find_char_backward(config, buffer.rope(), buf_view, c, reps)?
         }
         Motion::TillNextChar(c) => {
-            last_search.save_char_search(args.motion);
-            buffer::till_char_forward(config, rope, buf_view, c, reps, false)?
+            buffer.save_last_find(args.motion);
+            buffer::till_char_forward(config, buffer.rope(), buf_view, c, reps, false)?
         }
         Motion::TillPrevChar(c) => {
-            last_search.save_char_search(args.motion);
-            buffer::till_char_backward(config, rope, buf_view, c, reps, false)?
+            buffer.save_last_find(args.motion);
+            buffer::till_char_backward(config, buffer.rope(), buf_view, c, reps, false)?
         }
-        Motion::RepeatForward => repeat_forward(config, rope, &last_search, buf_view, reps)?,
-        Motion::RepeatBackward => repeat_backward(config, rope, last_search, buf_view, reps)?,
+        Motion::RepeatForward => repeat_forward(config, buffer, buf_view, reps)?,
+        Motion::RepeatBackward => repeat_backward(config, buffer, buf_view, reps)?,
 
         Motion::FirstNonBlankInLine => buffer::line_first_non_blank::<R>(config, rope, buf_view),
         Motion::StartOfLine => buffer::start_of_line::<R>(config, rope, buf_view),
@@ -183,12 +181,12 @@ pub fn init_cursor_pos(ctx: &mut EditorCtx) {
 
 fn repeat_forward(
     config: &Config,
-    rope: &Rope,
-    last_search: &LastSearch,
+    buffer: &Buffer,
     buf_view: &mut BufferView,
     reps: usize,
 ) -> Result<(), NavError> {
-    if let Some(&m) = last_search.last_char_search().as_ref() {
+    let rope = buffer.rope();
+    if let Some(&m) = buffer.last_find().as_ref() {
         match m {
             Motion::FindNextChar(c) => buffer::find_char_forward(config, rope, buf_view, c, reps),
             Motion::FindPrevChar(c) => buffer::find_char_backward(config, rope, buf_view, c, reps),
@@ -207,12 +205,12 @@ fn repeat_forward(
 
 fn repeat_backward(
     config: &Config,
-    rope: &Rope,
-    last_search: &LastSearch,
+    buffer: &Buffer,
     buf_view: &mut BufferView,
     reps: usize,
 ) -> Result<(), NavError> {
-    if let Some(&m) = last_search.last_char_search().as_ref() {
+    let rope = buffer.rope();
+    if let Some(&m) = buffer.last_find().as_ref() {
         match m {
             Motion::FindNextChar(c) => buffer::find_char_backward(config, rope, buf_view, c, reps),
             Motion::FindPrevChar(c) => buffer::find_char_forward(config, rope, buf_view, c, reps),

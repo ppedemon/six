@@ -3,6 +3,7 @@ use std::ops::Range;
 use ropey::{Rope, iter::Lines};
 
 use crate::{
+    cmd::Motion,
     components::{
         Change, Marks, UndoSummary,
         undo::{Action, LastEditedLine, UndoStack, UndoTxn},
@@ -26,6 +27,7 @@ pub struct Buffer {
     marks: Marks,
     undo_stack: UndoStack,
     last_edited_line: LastEditedLine,
+    last_find: Option<Motion>,
     dirty: bool,
     rope: Rope,
 }
@@ -36,6 +38,7 @@ impl Buffer {
             marks: Marks::new(),
             undo_stack: UndoStack::new(),
             last_edited_line: LastEditedLine::new(),
+            last_find: None,
             dirty: false,
             rope,
         }
@@ -46,6 +49,7 @@ impl Buffer {
             marks: Marks::new(),
             undo_stack: UndoStack::new(),
             last_edited_line: LastEditedLine::new(),
+            last_find: None,
             dirty: false,
             rope: Rope::new(),
         }
@@ -57,6 +61,21 @@ impl Buffer {
 
     pub fn marks_mut(&mut self) -> &mut Marks {
         &mut self.marks
+    }
+
+    pub fn save_last_find(&mut self, m: Motion) {
+        assert!(matches!(
+            m,
+            Motion::FindNextChar(_)
+                | Motion::FindPrevChar(_)
+                | Motion::TillNextChar(_)
+                | Motion::TillPrevChar(_)
+        ));
+        self.last_find = Some(m);
+    }
+
+    pub fn last_find(&self) -> Option<Motion> {
+        self.last_find
     }
 
     pub fn is_dirty(&self) -> bool {

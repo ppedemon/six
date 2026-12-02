@@ -1,4 +1,4 @@
-use crate::cmd::{Cmd, Motion, Operator};
+use crate::cmd::{Cmd, Operator};
 use regex::Regex;
 use std::{fmt, write};
 
@@ -91,9 +91,7 @@ impl fmt::Display for PatSearch {
 }
 
 pub struct LastSearch {
-    last_char_search: Option<Motion>,
     last_pat_search: Option<PatSearch>,
-    last_pat_end: Option<usize>,
     curr_pat_search: Vec<PatSearch>,
     cmd: Cmd,
 }
@@ -103,27 +101,10 @@ impl LastSearch {
 
     pub fn empty() -> Self {
         Self {
-            last_char_search: None,
             last_pat_search: None,
-            last_pat_end: None,
             curr_pat_search: Vec::new(),
             cmd: Self::NOP,
         }
-    }
-
-    pub fn save_char_search(&mut self, m: Motion) {
-        assert!(matches!(
-            m,
-            Motion::FindNextChar(_)
-                | Motion::FindPrevChar(_)
-                | Motion::TillNextChar(_)
-                | Motion::TillPrevChar(_)
-        ));
-        self.last_char_search = Some(m);
-    }
-
-    pub fn last_char_search(&self) -> Option<Motion> {
-        self.last_char_search
     }
 
     pub fn save_pat_search(&mut self, p: Vec<PatSearch>) {

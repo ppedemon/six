@@ -5,7 +5,7 @@ use ropey::Rope;
 use crate::{
     active_session, active_session_and_buffer,
     cmd::{Arg, Cmd, ImmediateOp, InteractiveOp, Motion, MotionMeta, MotionMode, Operator},
-    components::{BufferView, Config, Coords, EditorCtx, LastSearch, RegisterData, YankData},
+    components::{Buffer, BufferView, Config, Coords, EditorCtx, RegisterData, YankData},
     systems::{
         commons::{
             char_idx_to_coords, coords_to_char_idx, cursor_to_char_idx, display_line,
@@ -104,7 +104,7 @@ fn interpret_motion(
     }
 
     let inclusive = {
-        let orig_inclusive = extent.overshot || inclusive(&ctx.last_search, m);
+        let orig_inclusive = extent.overshot || inclusive(buffer, m);
         match given_mode {
             Some(MotionMode::Charwise) => !orig_inclusive,
             Some(MotionMode::Linewise) | Some(MotionMode::Blockwise) => true,
@@ -228,7 +228,7 @@ fn cursor_on_whitespace(config: &Config, buf_view: &mut BufferView, rope: &Rope)
 // Reports whether a selection made by `m` includes its endpoint.
 //
 // `ctx` provides prior character-search state for repeated-search motions.
-fn inclusive(last_search: &LastSearch, m: Motion) -> bool {
+fn inclusive(buffer: &Buffer, m: Motion) -> bool {
     match m {
         _ if m.meta() == MotionMeta::Linewise => true,
 
@@ -237,12 +237,8 @@ fn inclusive(last_search: &LastSearch, m: Motion) -> bool {
         Motion::TillNextChar(_) => true,
         Motion::EndSubWord => true,
         Motion::EndBigWord => true,
-        Motion::RepeatBackward => last_search
-            .last_char_search()
-            .is_some_and(|m| !inclusive(last_search, m)),
-        Motion::RepeatForward => last_search
-            .last_char_search()
-            .is_some_and(|m| inclusive(last_search, m)),
+        Motion::RepeatBackward => buffer.last_find().is_some_and(|m| !inclusive(buffer, m)),
+        Motion::RepeatForward => buffer.last_find().is_some_and(|m| inclusive(buffer, m)),
 
         _ => false,
     }
